@@ -1,23 +1,61 @@
-BOX_NAME = "gyptazy/alpine3.18.4-desktop-arm64"
-BOX_URL  = "https://boxes.cloudsoe.com/cloudsoe/debian-13.json"
+BOX_NAME = "bento/fedora-latest"
+BOX_URL  = "../fedoraBox"
 SERVER_IP    = "192.168.56.110"
 AGENT_IP     = "192.168.56.111"
 CLUSTER_TOKEN = ENV["K3S_TOKEN"] || "mchatzip-k3s-cluster-token"
 
 K3S_SERVER_PROVISION = <<~SHELL
   set -euo pipefail
+
+  PRIVATE_DEV=$(ip -o -4 route show | awk '$1 == "192.168.56.0/24" { print $3; exit }')
+  if [ -n "$PRIVATE_DEV" ]; then
+    ip route del default dev "$PRIVATE_DEV" 2>/dev/null || true
+  fi
+  NAT_DEV=$(ip -o -4 route show | awk '$1 == "10.0.2.0/24" { print $3; exit }')
+  NAT_GATEWAY=$(ip -o -4 route show default dev "$NAT_DEV" | awk '{ for (i = 1; i <= NF; i++) if ($i == "via") { print $(i + 1); exit } }')
+  if [ -n "$NAT_DEV" ] && [ -n "$NAT_GATEWAY" ]; then
+    ip route replace default via "$NAT_GATEWAY" dev "$NAT_DEV" metric 50
+  fi
+  if command -v firewall-cmd >/dev/null 2>&1; then
+    firewall-cmd --permanent --add-port=7550/tcp --add-port=7551/tcp \
+      --add-port=6443/tcp --add-port=8472/udp --add-port=10250/tcp >/dev/null
+    firewall-cmd --reload >/dev/null
+  fi
+
   curl -sfL https://get.k3s.io | \
     K3S_TOKEN="#{CLUSTER_TOKEN}" \
-    INSTALL_K3S_EXEC="server --node-ip=#{SERVER_IP} --advertise-address=#{SERVER_IP} --write-kubeconfig-mode=644" \
+    INSTALL_K3S_EXEC="server --node-name=mchatzipS --node-ip=#{SERVER_IP} --advertise-address=#{SERVER_IP} --write-kubeconfig-mode=644" \
     sh -s -
 SHELL
 
 K3S_AGENT_PROVISION = <<~SHELL
   set -euo pipefail
+
+  PRIVATE_DEV=$(ip -o -4 route show | awk '$1 == "192.168.56.0/24" { print $3; exit }')
+  if [ -n "$PRIVATE_DEV" ]; then
+    ip route del default dev "$PRIVATE_DEV" 2>/dev/null || true
+  fi
+  NAT_DEV=$(ip -o -4 route show | awk '$1 == "10.0.2.0/24" { print $3; exit }')
+  NAT_GATEWAY=$(ip -o -4 route show default dev "$NAT_DEV" | awk '{ for (i = 1; i <= NF; i++) if ($i == "via") { print $(i + 1); exit } }')
+  if [ -n "$NAT_DEV" ] && [ -n "$NAT_GATEWAY" ]; then
+    ip route replace default via "$NAT_GATEWAY" dev "$NAT_DEV" metric 50
+  fi
+
+  for attempt in $(seq 1 60); do
+    if curl -skf "https://#{SERVER_IP}:6443/cacerts" >/dev/null 2>&1; then
+      break
+    fi
+    if [ "$attempt" -eq 60 ]; then
+      echo "K3s server did not become ready at #{SERVER_IP}:6443" >&2
+      exit 1
+    fi
+    sleep 5
+  done
+
   curl -sfL https://get.k3s.io | \
     K3S_URL="https://#{SERVER_IP}:6443" \
     K3S_TOKEN="#{CLUSTER_TOKEN}" \
-    INSTALL_K3S_EXEC="agent --node-ip=#{AGENT_IP}" \
+    INSTALL_K3S_EXEC="agent --node-name=mchatzipSW --node-ip=#{AGENT_IP}" \
     sh -s -
 SHELL
 
@@ -25,14 +63,9 @@ Vagrant.configure("2") do |config|
   config.vm.box = BOX_NAME
   config.vm.box_url = BOX_URL
 
-  config.vm.provider "libvirt" do |vb|
-    vb.cpus = 1
-    vb.memory = "1024"
-  end
-
-  config.vm.provider "libvirt" do |lv|
-    lv.cpus = 1
-    lv.memory = 1024
+  config.vm.provider "virtualbox" do |vb|
+    vb.cpus = 4
+    vb.memory = "4096"
   end
 
   config.vm.define "mchatzipS" do |server|
