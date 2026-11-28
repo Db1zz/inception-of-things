@@ -1,0 +1,49 @@
+BOX_NAME = "gyptazy/alpine3.18.4-desktop-arm64"
+BOX_URL  = "https://boxes.cloudsoe.com/cloudsoe/debian-13.json"
+SERVER_IP    = "192.168.56.110"
+AGENT_IP     = "192.168.56.111"
+CLUSTER_TOKEN = ENV["K3S_TOKEN"] || "mchatzip-k3s-cluster-token"
+
+K3S_SERVER_PROVISION = <<~SHELL
+  set -euo pipefail
+  curl -sfL https://get.k3s.io | \
+    K3S_TOKEN="#{CLUSTER_TOKEN}" \
+    INSTALL_K3S_EXEC="server --node-ip=#{SERVER_IP} --advertise-address=#{SERVER_IP} --write-kubeconfig-mode=644" \
+    sh -s -
+SHELL
+
+K3S_AGENT_PROVISION = <<~SHELL
+  set -euo pipefail
+  curl -sfL https://get.k3s.io | \
+    K3S_URL="https://#{SERVER_IP}:6443" \
+    K3S_TOKEN="#{CLUSTER_TOKEN}" \
+    INSTALL_K3S_EXEC="agent --node-ip=#{AGENT_IP}" \
+    sh -s -
+SHELL
+
+Vagrant.configure("2") do |config|
+  config.vm.box = BOX_NAME
+  config.vm.box_url = BOX_URL
+
+  config.vm.provider "libvirt" do |vb|
+    vb.cpus = 1
+    vb.memory = "1024"
+  end
+
+  config.vm.provider "libvirt" do |lv|
+    lv.cpus = 1
+    lv.memory = 1024
+  end
+
+  config.vm.define "mchatzipS" do |server|
+    server.vm.hostname = "mchatzipS"
+    server.vm.network "private_network", ip: SERVER_IP
+    server.vm.provision "shell", inline: K3S_SERVER_PROVISION, privileged: true
+  end
+
+  config.vm.define "mchatzipSW" do |worker|
+    worker.vm.hostname = "mchatzipSW"
+    worker.vm.network "private_network", ip: AGENT_IP
+    worker.vm.provision "shell", inline: K3S_AGENT_PROVISION, privileged: true
+  end
+end
