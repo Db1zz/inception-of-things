@@ -1,2 +1,4 @@
 */.vagrant
 *Box
+.DS*
+/pt3/42IoTpt3-share.ova
