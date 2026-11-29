@@ -15,9 +15,11 @@ K3S_SERVER_PROVISION = <<~SHELL
   if [ -n "$NAT_DEV" ] && [ -n "$NAT_GATEWAY" ]; then
     ip route replace default via "$NAT_GATEWAY" dev "$NAT_DEV" metric 50
   fi
+
   if command -v firewall-cmd >/dev/null 2>&1; then
     firewall-cmd --permanent --add-port=7550/tcp --add-port=7551/tcp \
-      --add-port=6443/tcp --add-port=8472/udp --add-port=10250/tcp >/dev/null
+      --add-port=6443/tcp --add-port=8472/udp --add-port=10250/tcp \
+      --add-port=80/tcp --add-port=443/tcp >/dev/null
     firewall-cmd --reload >/dev/null
   fi
 
@@ -25,6 +27,13 @@ K3S_SERVER_PROVISION = <<~SHELL
     K3S_TOKEN="#{CLUSTER_TOKEN}" \
     INSTALL_K3S_EXEC="server --node-name=mchatzipS --node-ip=#{SERVER_IP} --advertise-address=#{SERVER_IP} --write-kubeconfig-mode=644" \
     sh -s -
+
+  until kubectl get nodes >/dev/null 2>&1; do
+    sleep 5
+  done
+
+  export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+  kubectl apply -f /tmp/configs
 SHELL
 
 Vagrant.configure("2") do |config|
@@ -39,6 +48,7 @@ Vagrant.configure("2") do |config|
   config.vm.define "mchatzipS" do |server|
     server.vm.hostname = "mchatzipS"
     server.vm.network "private_network", ip: SERVER_IP
+    server.vm.provision "file", source: "./configs", destination: "/tmp/configs"
     server.vm.provision "shell", inline: K3S_SERVER_PROVISION, privileged: true
   end
 end
