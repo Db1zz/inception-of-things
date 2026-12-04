@@ -24,14 +24,19 @@ spec:
             - "80"
           ports:
             - containerPort: 80
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
 
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: app-three
-  annotations:
-    traefik.ingress.kubernetes.io/service.nativelb: "true"
 spec:
   selector:
     app: app-three
