@@ -34,3 +34,5 @@ kubectl create namespace argocd
 
 helm upgrade --install argocd argo/argo-cd \
   --namespace argocd
+
+kubectl create namespace dev
