@@ -20,15 +20,7 @@ k3d cluster create argocd-cluster \
 	-p "8080:80@loadbalancer"
 
 mkdir -p "$HOME/.kube"
-if [[ ! -w "$HOME/.kube" ]]; then
-  sudo chown "$(id -u):$(id -g)" "$HOME/.kube"
-fi
-
 export KUBECONFIG="$HOME/.kube/k3d-argocd-cluster-config.yaml"
-if [[ -e "$KUBECONFIG" && ! -w "$KUBECONFIG" ]]; then
-  sudo chown "$(id -u):$(id -g)" "$KUBECONFIG"
-fi
-
 grep -Fqx 'export KUBECONFIG="$HOME/.kube/k3d-argocd-cluster-config.yaml"' "$HOME/.bashrc" ||
   echo 'export KUBECONFIG="$HOME/.kube/k3d-argocd-cluster-config.yaml"' >> "$HOME/.bashrc"
 
@@ -42,4 +34,3 @@ kubectl create namespace argocd
 
 helm upgrade --install argocd argo/argo-cd \
   --namespace argocd
-# sudo kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d
