@@ -2,14 +2,10 @@
 
 Link to download box: https://portal.cloud.hashicorp.com/vagrant/discover/bento/fedora-latest
 
-In the VM, list its configured DNS servers:
+The setup script detects the DNS servers configured on the interface used by the VM's default IPv4 route, then updates CoreDNS on every run. To inspect the configured servers:
 
 ```bash
 resolvectl dns
 ```
 
-Set `COREDNS_UPSTREAM_DNS` to a reachable DNS server from that list when running the setup script. For example:
-
-```bash
-COREDNS_UPSTREAM_DNS=192.168.2.1 bash ./pt3/scripts/setup-argocd.sh
-```
+If detection is unavailable or you need to override it, set `COREDNS_UPSTREAM_DNS` to one or more reachable DNS server IPs before running `./p3/scripts/setup-argocd.sh`.
