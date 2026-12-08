@@ -20,7 +20,7 @@ else
   k3d cluster create argocd-cluster \
     --servers 1 \
     --agents 2 \
-    -p "8080:80@loadbalancer"
+    -p "80:80@loadbalancer"
 fi
 
 mkdir -p "$HOME/.kube"
@@ -29,30 +29,6 @@ grep -Fqx 'export KUBECONFIG="$HOME/.kube/k3d-argocd-cluster-config.yaml"' "$HOM
   echo 'export KUBECONFIG="$HOME/.kube/k3d-argocd-cluster-config.yaml"' >> "$HOME/.bashrc"
 
 k3d kubeconfig get argocd-cluster > "$KUBECONFIG"
-
-if [[ -n "${COREDNS_UPSTREAM_DNS:-}" ]]; then
-  DNS_CANDIDATES="$COREDNS_UPSTREAM_DNS"
-  if ! printf '%s\n' "$DNS_CANDIDATES" |
-    python3 -c 'import ipaddress, sys; [ipaddress.ip_address(address) for address in sys.stdin.read().split()]'; then
-    echo "COREDNS_UPSTREAM_DNS must be a whitespace-separated list of IP addresses." >&2
-    exit 1
-  fi
-else
-  DEFAULT_INTERFACE="$(ip -4 route get 1.1.1.1 2>/dev/null |
-    awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }' || true)"
-  DNS_CANDIDATES=""
-
-  if [[ -n "$DEFAULT_INTERFACE" ]] && command -v resolvectl >/dev/null 2>&1; then
-    DNS_CANDIDATES="$(resolvectl dns "$DEFAULT_INTERFACE" 2>/dev/null |
-      sed 's/^[^:]*:[[:space:]]*//' |
-      tr ' ' '\n' |
-      sed '/^[[:space:]]*$/d' || true)"
-  fi
-
-  if [[ -z "$DNS_CANDIDATES" ]]; then
-    DNS_CANDIDATES="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf)"
-  fi
-fi
 
 COREDNS_UPSTREAM_DNS="$(printf '%s\n' "$DNS_CANDIDATES" |
   python3 -c '
@@ -120,3 +96,27 @@ helm upgrade --install argocd argo/argo-cd \
   --namespace argocd
 
 kubectl create namespace dev --dry-run=client -o yaml | kubectl apply -f -
+
+if [[ -n "${COREDNS_UPSTREAM_DNS:-}" ]]; then
+  DNS_CANDIDATES="$COREDNS_UPSTREAM_DNS"
+  if ! printf '%s\n' "$DNS_CANDIDATES" |
+    python3 -c 'import ipaddress, sys; [ipaddress.ip_address(address) for address in sys.stdin.read().split()]'; then
+    echo "COREDNS_UPSTREAM_DNS must be a whitespace-separated list of IP addresses." >&2
+    exit 1
+  fi
+else
+  DEFAULT_INTERFACE="$(ip -4 route get 1.1.1.1 2>/dev/null |
+    awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }' || true)"
+  DNS_CANDIDATES=""
+
+  if [[ -n "$DEFAULT_INTERFACE" ]] && command -v resolvectl >/dev/null 2>&1; then
+    DNS_CANDIDATES="$(resolvectl dns "$DEFAULT_INTERFACE" 2>/dev/null |
+      sed 's/^[^:]*:[[:space:]]*//' |
+      tr ' ' '\n' |
+      sed '/^[[:space:]]*$/d' || true)"
+  fi
+
+  if [[ -z "$DNS_CANDIDATES" ]]; then
+    DNS_CANDIDATES="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf)"
+  fi
+fi
